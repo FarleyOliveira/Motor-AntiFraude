@@ -76,3 +76,115 @@ etapa1 = pd.DataFrame({
 
 print(etapa1.to_string(index=False))
 print("\n")
+
+# ============================================================================
+# ETAPA 2 - INTEGRIDADE CADASTRAL E ALGEBRA RELACIONAL
+# ============================================================================
+
+# Cenário 1: validação estrita.
+# INNER JOIN retém somente transferências cuja conta de origem possui cadastro.
+
+transacoes_stritas = df_transacoes.merge(
+    df_contas,
+    how="inner",
+    left_on="id_conta_origem",
+    right_on="id_conta",
+    validate="many_to_one",
+)
+
+# Cenário 2: preservação integral.
+# LEFT JOIN mantém todas as transferências e atribui NaN aos dados não encontrados.
+transacoes_preservadas = df_transacoes.merge(
+    df_contas,
+    how="left",
+    left_on="id_conta_origem",
+    right_on="id_conta",
+    validate="many_to_one",
+)
+
+# Conjuntos vetorizados das contas cadastradas e das extremidades das operações.
+contas_cadastradas = set(df_contas["id_conta"].dropna())
+contas_origem = set(df_transacoes["id_conta_origem"].dropna())
+contas_destino = set(df_transacoes["id_conta_destino"].dropna())
+
+# Operação de conjunto que isola eventos com origem OU destino não cadastrado.
+contas_operadas = contas_origem | contas_destino
+contas_fantasma = contas_operadas - contas_cadastradas
+transferencias_irregulares = df_transacoes[
+    df_transacoes["id_conta_origem"].isin(contas_fantasma)
+    | df_transacoes["id_conta_destino"].isin(contas_fantasma)
+]
+
+# Universos para o balanço estrutural usando identificadores únicos.
+k_a = contas_cadastradas
+k_b = contas_origem
+
+k_a_menos_k_b = k_a - k_b
+k_b_menos_k_a = k_b - k_a
+k_a_inter_k_b = k_a & k_b
+k_a_uniao_k_b = k_a | k_b
+k_a_diferenca_simetrica = k_a ^ k_b
+
+diferenca_simetrica_cardinalidade = len(k_a_diferenca_simetrica)
+identidade_esquerda = len(k_a_diferenca_simetrica)
+identidade_direita = len(k_a_uniao_k_b) - len(k_a_inter_k_b)
+
+# Tabela resumo da Etapa 2.
+print("=" * 55)
+print("RESUMO DA ETAPA 2")
+print("=" * 55)
+
+etapa2_relacional = pd.DataFrame({
+    "Indicador": [
+        "Eventos no log original",
+        "Eventos com cadastro estrito",
+        "Eventos preservados por LEFT JOIN",
+        "Diferença entre cenários",
+        "Transferências irregulares",
+        "Montante irregular (R$)",
+    ],
+    "Resultado": [
+        len(df_transacoes),
+        len(transacoes_stritas),
+        len(transacoes_preservadas),
+        len(transacoes_preservadas) - len(transacoes_stritas),
+        len(transferencias_irregulares),
+        f"{transferencias_irregulares['valor'].sum():,.2f}",
+    ],
+})
+
+print("\n2.1 - Comparação dos cenários relacionais")
+print(etapa2_relacional.to_string(index=False))
+print("\nOperação estrita: INNER JOIN pela coluna id_conta_origem.")
+print("Operação preservadora: LEFT JOIN pela coluna id_conta_origem.")
+
+print("\n2.2 - Operações órfãs e contas clandestinas")
+print("Contas fantasma:", sorted(contas_fantasma))
+print("Quantidade de contas fantasma:",
+      len(contas_fantasma))
+print("Quantidade de transferências irregulares:",
+      len(transferencias_irregulares))
+print("Montante financeiro irregular:",
+      f"R$ {transferencias_irregulares['valor'].sum():,.2f}")
+
+print("\n2.3 - Balanço de atividade das chaves")
+print("K_A (cadastradas):", len(k_a))
+print("K_B (contas que enviaram):", len(k_b))
+print("K_A - K_B (clientes cadastrados ociosos):",
+      len(k_a_menos_k_b))
+print("K_B - K_A (contas clandestinas que operaram):",
+      len(k_b_menos_k_a))
+print("K_A intersecção K_B:",
+      len(k_a_inter_k_b))
+print("K_A união K_B:",
+      len(k_a_uniao_k_b))
+print("Identidade: |K_A Δ K_B| =", diferenca_simetrica_cardinalidade)
+print("Identidade: |K_A ∪ K_B| - |K_A ∩ K_B| =",
+      identidade_direita)
+print("Prova: |K_A Δ K_B| =", identidade_esquerda,
+      "=", identidade_direita)
+
+print("\nClientes cadastrados ociosos:",
+      sorted(k_a_menos_k_b))
+print("Contas clandestinas que operaram:",
+      sorted(k_b_menos_k_a))

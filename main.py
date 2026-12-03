@@ -387,6 +387,83 @@ resumo_etapa3_1 = pd.DataFrame({
         perfis_observados,
         quantidade_lacunas
     ]
+   
+# ============================================================================
+# 3.3 - DISTORÇÃO ESTATÍSTICA: MÉDIA VERSUS MEDIANA
+# ============================================================================
+
+print("\n" + "=" * 65)
+print("ETAPA 3.3 - DISTORÇÃO ESTATÍSTICA")
+print("=" * 65)
+
+transacoes_validas_3_3 = df_transacoes[
+    df_transacoes["id_conta_origem"].isin(contas_cadastradas)
+    & df_transacoes["id_conta_destino"].isin(contas_cadastradas)
+].copy()
+
+transacoes_validas_3_3 = transacoes_validas_3_3.merge(
+    df_contas[["id_conta", "regiao"]],
+    how="inner",
+    left_on="id_conta_origem",
+    right_on="id_conta",
+    validate="many_to_one"
+)
+
+transacoes_validas_3_3 = transacoes_validas_3_3.dropna(
+    subset=["regiao", "valor"]
+).copy()
+
+transacoes_validas_3_3["valor"] = pd.to_numeric(
+    transacoes_validas_3_3["valor"],
+    errors="coerce"
+)
+
+transacoes_validas_3_3 = transacoes_validas_3_3.dropna(
+    subset=["valor"]
+)
+
+# Agrupa por região e calcula as estatísticas solicitadas.
+estatisticas_regionais = (
+    transacoes_validas_3_3
+    .groupby("regiao")["valor"]
+    .agg(
+        quantidade_transacoes="count",
+        media="mean",
+        mediana="median",
+        desvio_padrao="std",
+        valor_maximo="max"
+    )
+)
+
+#Calcula a distorção entre média e mediana.
+estatisticas_regionais["distorcao_media_mediana"] = (
+    estatisticas_regionais["media"]
+    - estatisticas_regionais["mediana"]
+).abs()
+
+#Ordena regiões pela maior distorção.
+estatisticas_regionais = estatisticas_regionais.sort_values(
+    by="distorcao_media_mediana",
+    ascending=False
+)
+
+#Apresenta os resultados.
+print("\nESTATÍSTICAS FINANCEIRAS POR REGIÃO:")
+print(estatisticas_regionais.round(2).to_string())
+
+#Identifica a região com maior diferença entre média e mediana.
+regiao_maior_distorcao = (
+    estatisticas_regionais["distorcao_media_mediana"].idxmax()
+)
+
+print("\nREGIÃO COM MAIOR DISTORÇÃO ESTATÍSTICA:")
+print("Região:", regiao_maior_distorcao)
+
+print(
+    "Diferença entre média e mediana: R$",
+    f"{estatisticas_regionais.loc[regiao_maior_distorcao, 'distorcao_media_mediana']:,.2f}"
+)
+
 })
 
 print("\nRESUMO DA ETAPA 3.1:")

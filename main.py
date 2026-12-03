@@ -322,3 +322,86 @@ resumo_etapa3_1 = pd.DataFrame({
 print("\nRESUMO DA ETAPA 3.1:")
 print(resumo_etapa3_1.to_string(index=False))
 
+# ============================================================================
+# 3.2 - PROBABILIDADE CONDICIONAL COMPOSTA
+# ============================================================================
+
+print("\n" + "=" * 65)
+print("ETAPA 3.2 - PROBABILIDADE CONDICIONAL COMPOSTA")
+print("=" * 65)
+
+# 1. Considerar somente transações com origem e destino cadastrados.
+transacoes_validas_3_2 = df_transacoes[
+    df_transacoes["id_conta_origem"].isin(contas_cadastradas)
+    & df_transacoes["id_conta_destino"].isin(contas_cadastradas)
+].copy()
+
+# 2. Associar tipo de conta e região da conta de origem.
+transacoes_validas_3_2 = transacoes_validas_3_2.merge(
+    df_contas[["id_conta", "tipo_conta", "regiao"]],
+    how="inner",
+    left_on="id_conta_origem",
+    right_on="id_conta",
+    validate="many_to_one"
+)
+
+# 3. Adaptar o nome do indicador solicitado no enunciado.
+# No CSV original, a coluna disponível é alerta_fraude.
+transacoes_validas_3_2["alerta_sistema"] = (
+    transacoes_validas_3_2["alerta_fraude"]
+)
+
+# 4. Remover registros sem informações necessárias.
+transacoes_validas_3_2 = transacoes_validas_3_2.dropna(
+    subset=["faixa_horaria", "tipo_conta", "alerta_sistema"]
+).copy()
+
+# 5. Construir a matriz de probabilidade condicional.
+matriz_probabilidades = pd.crosstab(
+    [
+        transacoes_validas_3_2["faixa_horaria"],
+        transacoes_validas_3_2["tipo_conta"]
+    ],
+    transacoes_validas_3_2["alerta_sistema"],
+    normalize="index"
+)
+
+# 6. Garantir a apresentação das duas categorias de alerta.
+matriz_probabilidades = matriz_probabilidades.reindex(
+    columns=[0, 1],
+    fill_value=0
+)
+
+matriz_probabilidades.columns = [
+    "Probabilidade_Sem_Alerta",
+    "Probabilidade_Com_Alerta"
+]
+
+# 7. Exibir a matriz.
+print("\nMATRIZ DE PROBABILIDADES CONDICIONAIS:")
+print(matriz_probabilidades.round(4).to_string())
+
+# 8. Identificar a combinação com maior probabilidade de alerta.
+perfil_maior_alerta = (
+    matriz_probabilidades["Probabilidade_Com_Alerta"].idxmax()
+)
+
+maior_probabilidade = (
+    matriz_probabilidades["Probabilidade_Com_Alerta"].max()
+)
+
+print("\nPERFIL COM MAIOR PROBABILIDADE DE ALERTA:")
+print("Faixa horária:", perfil_maior_alerta[0])
+print("Tipo de conta:", perfil_maior_alerta[1])
+print(
+    "Probabilidade de alerta:",
+    f"{maior_probabilidade:.2%}"
+)
+
+# 9. Criar tabela de resultados.
+resultado_etapa3_2 = (
+    matriz_probabilidades.reset_index()
+)
+
+print("\nRESUMO DA ETAPA 3.2:")
+print(resultado_etapa3_2.to_string(index=False))

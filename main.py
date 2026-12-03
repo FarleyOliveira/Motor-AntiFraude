@@ -188,3 +188,124 @@ print("\nClientes cadastrados ociosos:",
       sorted(k_a_menos_k_b))
 print("Contas clandestinas que operaram:",
       sorted(k_b_menos_k_a))
+
+
+# ============================================================================
+# ETAPA 3 - ESPAÇO COMBINATÓRIO, PROBABILIDADE E ESTATÍSTICA
+# ============================================================================
+
+# ============================================================================
+# 3.1 - PRINCÍPIO MULTIPLICATIVO E LACUNAS AMOSTRAIS
+# ============================================================================
+
+print("\n" + "=" * 65)
+print("ETAPA 3.1 - ESPAÇO COMBINATÓRIO E LACUNAS AMOSTRAIS")
+print("=" * 65)
+
+# 1. Considerar somente transações com conta de origem cadastrada.
+# Utilizamos a base estrita criada na Etapa 2.
+transacoes_validas_etapa3 = transacoes_stritas.copy()
+
+# 2. Adaptar o nome da coluna de limite.
+# ATENÇÃO: limite_operacional está sendo usado provisoriamente
+transacoes_validas_etapa3["limite_diario"] = (
+    transacoes_validas_etapa3["limite_operacional"]
+)
+
+colunas_etapa3_1 = [
+    "tipo_conta",
+    "regiao",
+    "faixa_horaria",
+    "valor",
+    "limite_diario"
+]
+
+transacoes_validas_etapa3 = transacoes_validas_etapa3.dropna(
+    subset=colunas_etapa3_1
+).copy()
+
+transacoes_validas_etapa3["Acima_Limite"] = (
+    transacoes_validas_etapa3["valor"]
+    > transacoes_validas_etapa3["limite_diario"]
+)
+
+dimensoes_perfis = [
+    "tipo_conta",
+    "regiao",
+    "faixa_horaria",
+    "Acima_Limite"
+]
+
+categorias_perfis = [
+    sorted(
+        transacoes_validas_etapa3[coluna].unique().tolist(),
+        key=str
+    )
+    for coluna in dimensoes_perfis
+]
+
+quantidade_perfis_teoricos = np.prod(
+    [len(categorias) for categorias in categorias_perfis]
+)
+
+frequencias_perfis = (
+    transacoes_validas_etapa3
+    .groupby(dimensoes_perfis)
+    .size()
+)
+
+espaco_combinatorio = pd.MultiIndex.from_product(
+    categorias_perfis,
+    names=dimensoes_perfis
+)
+
+frequencias_completas = frequencias_perfis.reindex(
+    espaco_combinatorio,
+    fill_value=0
+)
+
+lacunas_amostrais = frequencias_completas[
+    frequencias_completas == 0
+]
+
+perfis_observados = (
+    frequencias_completas > 0
+).sum()
+
+quantidade_lacunas = len(lacunas_amostrais)
+
+#Exibir os resultados.
+print("\nDIMENSÕES ANALISADAS:")
+for coluna, categorias in zip(dimensoes_perfis, categorias_perfis):
+    print(f"{coluna}: {len(categorias)} categorias")
+
+print("\nRESULTADO DO PRINCÍPIO MULTIPLICATIVO:")
+print(
+    "Total de perfis teóricos:",
+    quantidade_perfis_teoricos
+)
+
+print("Perfis efetivamente observados:", perfis_observados)
+
+print("Lacunas amostrais:", quantidade_lacunas)
+
+print("\nCOMBINAÇÕES COM FREQUÊNCIA ZERO:")
+print(lacunas_amostrais.to_string())
+
+resumo_etapa3_1 = pd.DataFrame({
+    "Indicador": [
+        "Transações válidas analisadas",
+        "Perfis teóricos possíveis",
+        "Perfis observados",
+        "Lacunas amostrais"
+    ],
+    "Quantidade": [
+        len(transacoes_validas_etapa3),
+        quantidade_perfis_teoricos,
+        perfis_observados,
+        quantidade_lacunas
+    ]
+})
+
+print("\nRESUMO DA ETAPA 3.1:")
+print(resumo_etapa3_1.to_string(index=False))

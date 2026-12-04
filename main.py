@@ -189,273 +189,195 @@ print("\nClientes cadastrados ociosos:",
 print("Contas clandestinas que operaram:",
       sorted(k_b_menos_k_a))
 
-# ============================================================================
-# ETAPA 3 - ESPAÇO COMBINATÓRIO, PROBABILIDADE E ESTATÍSTICA
-# ============================================================================
+# ==========================================
+# ETAPA 3 - ESPACO COMBINATORIO,
+# PROBABILIDADE CONDICIONAL E ESTATISTICA
+# ==========================================
 
-# ============================================================================
-# 3.1 - PRINCÍPIO MULTIPLICATIVO E LACUNAS AMOSTRAIS
-# ============================================================================
+# REQUISITO 3.1 - Principio Multiplicativo
+# e Lacunas Amostrais
 
-print("\n" + "=" * 65)
-print("ETAPA 3.1 - ESPAÇO COMBINATÓRIO E LACUNAS AMOSTRAIS")
-print("=" * 65)
+print("\n===== REQUISITO 3.1 =====")
 
-#Considerar somente transações com conta de origem cadastrada.
-# base estrita criada na Etapa 2.
-transacoes_validas_etapa3 = transacoes_stritas.copy()
+df_validas = df_validas.copy()
 
-#Adaptar o nome da coluna de limite.
-# ATENÇÃO: limite_operacional está sendo usado provisoriamente
-# como referência para limite_diario. Confirmar equivalência com o professor.
-transacoes_validas_etapa3["limite_diario"] = (
-    transacoes_validas_etapa3["limite_operacional"]
+# Criacao da coluna booleana
+df_validas["Acima_Limite"] = (
+    df_validas["valor"] > df_validas["limite_diario"]
 )
 
-colunas_etapa3_1 = [
-    "tipo_conta",
-    "regiao",
-    "faixa_horaria",
-    "valor",
-    "limite_diario"
-]
-
-transacoes_validas_etapa3 = transacoes_validas_etapa3.dropna(
-    subset=colunas_etapa3_1
-).copy()
-
-transacoes_validas_etapa3["Acima_Limite"] = (
-    transacoes_validas_etapa3["valor"]
-    > transacoes_validas_etapa3["limite_diario"]
-)
-
-dimensoes_perfis = [
+# Definicao das quatro dimensoes
+dimensoes_4d = [
     "tipo_conta",
     "regiao",
     "faixa_horaria",
     "Acima_Limite"
 ]
 
-categorias_perfis = [
-    sorted(
-        transacoes_validas_etapa3[coluna].unique().tolist(),
-        key=str
-    )
-    for coluna in dimensoes_perfis
-]
+# Cardinalidade de cada dimensao
+cardinalidades = df_validas[dimensoes_4d].nunique()
+cardinalidades["Acima_Limite"] = 2
 
-quantidade_perfis_teoricos = np.prod(
-    [len(categorias) for categorias in categorias_perfis]
-)
+# Principio Multiplicativo
+n_teoricos_4d = int(cardinalidades.prod())
 
-frequencias_perfis = (
-    transacoes_validas_etapa3
-    .groupby(dimensoes_perfis)
+# Contagem dos perfis observados
+perfis_4d = (
+    df_validas.groupby(dimensoes_4d, observed=True)
     .size()
+    .rename("frequencia")
+    .sort_index()
 )
 
-espaco_combinatorio = pd.MultiIndex.from_product(
-    categorias_perfis,
-    names=dimensoes_perfis
+n_observados_4d = len(perfis_4d)
+n_lacunas_4d = n_teoricos_4d - n_observados_4d
+
+# Produto cartesiano das quatro dimensoes
+todos_perfis = pd.MultiIndex.from_tuples(
+    list(product(
+        df_validas["tipo_conta"].dropna().unique(),
+        df_validas["regiao"].dropna().unique(),
+        df_validas["faixa_horaria"].dropna().unique(),
+        [False, True]
+    )),
+    names=dimensoes_4d
 )
 
-frequencias_completas = frequencias_perfis.reindex(
-    espaco_combinatorio,
+# Identificacao das combinacoes ausentes
+frequencias = perfis_4d.reindex(
+    todos_perfis,
     fill_value=0
 )
 
-lacunas_amostrais = frequencias_completas[
-    frequencias_completas == 0
-]
+lacunas = frequencias[frequencias == 0]
 
-perfis_observados = (
-    frequencias_completas > 0
-).sum()
+# Exibicao dos resultados
+print("\nCardinalidades:")
+print(cardinalidades)
 
-quantidade_lacunas = len(lacunas_amostrais)
+print(f"\nPerfis teoricos: {n_teoricos_4d}")
+print(f"Perfis observados: {n_observados_4d}")
+print(f"Lacunas amostrais: {n_lacunas_4d}")
 
-print("\nDIMENSÕES ANALISADAS:")
-for coluna, categorias in zip(dimensoes_perfis, categorias_perfis):
-    print(f"{coluna}: {len(categorias)} categorias")
+print("\nFrequencias dos perfis:")
+print(frequencias.to_frame())
 
-print("\nRESULTADO DO PRINCÍPIO MULTIPLICATIVO:")
-print(
-    "Total de perfis teóricos:",
-    quantidade_perfis_teoricos
-)
+print("\nCombinacoes com frequencia zero:")
+print(lacunas.to_frame())
 
-print("Perfis efetivamente observados:", perfis_observados)
+# REQUISITO 3.2 - Probabilidade Condicional Composta
 
-print("Lacunas amostrais:", quantidade_lacunas)
+print("\n===== REQUISITO 3.2 =====")
 
-print("\nCOMBINAÇÕES COM FREQUÊNCIA ZERO:")
-print(lacunas_amostrais.to_string())
-
-#Tabela de resumo da análise.
-resumo_etapa3_1 = pd.DataFrame({
-    "Indicador": [
-        "Transações válidas analisadas",
-        "Perfis teóricos possíveis",
-        "Perfis observados",
-        "Lacunas amostrais"
-    ],
-    "Quantidade": [
-        len(transacoes_validas_etapa3),
-        quantidade_perfis_teoricos,
-        perfis_observados,
-        quantidade_lacunas
-    ]
-})
-
-print("\nRESUMO DA ETAPA 3.1:")
-print(resumo_etapa3_1.to_string(index=False))
-
-# ============================================================================
-# 3.2 - PROBABILIDADE CONDICIONAL COMPOSTA
-# ============================================================================
-
-print("\n" + "=" * 65)
-print("ETAPA 3.2 - PROBABILIDADE CONDICIONAL COMPOSTA")
-print("=" * 65)
-
-#Considerar somente transações com origem e destino cadastrados.
-transacoes_validas_3_2 = df_transacoes[
-    df_transacoes["id_conta_origem"].isin(contas_cadastradas)
-    & df_transacoes["id_conta_destino"].isin(contas_cadastradas)
-].copy()
-
-#Associar tipo de conta e região da conta de origem.
-transacoes_validas_3_2 = transacoes_validas_3_2.merge(
-    df_contas[["id_conta", "tipo_conta", "regiao"]],
-    how="inner",
-    left_on="id_conta_origem",
-    right_on="id_conta",
-    validate="many_to_one"
-)
-
-#Adaptar o nome do indicador solicitado no enunciado.
-#No CSV original, a coluna disponível é alerta_fraude.
-transacoes_validas_3_2["alerta_sistema"] = (
-    transacoes_validas_3_2["alerta_fraude"]
-)
-
-transacoes_validas_3_2 = transacoes_validas_3_2.dropna(
-    subset=["faixa_horaria", "tipo_conta", "alerta_sistema"]
-).copy()
-
-matriz_probabilidades = pd.crosstab(
+# Tabela de frequencias absolutas
+tab_composta_abs = pd.crosstab(
     [
-        transacoes_validas_3_2["faixa_horaria"],
-        transacoes_validas_3_2["tipo_conta"]
+        df_validas["faixa_horaria"],
+        df_validas["tipo_conta"]
     ],
-    transacoes_validas_3_2["alerta_sistema"],
+    df_validas["alerta_sistema"]
+)
+
+# Matriz de probabilidade condicional
+tab_composta_prob = pd.crosstab(
+    [
+        df_validas["faixa_horaria"],
+        df_validas["tipo_conta"]
+    ],
+    df_validas["alerta_sistema"],
     normalize="index"
 )
 
-matriz_probabilidades = matriz_probabilidades.reindex(
+tab_composta_prob = tab_composta_prob.reindex(
     columns=[0, 1],
     fill_value=0
 )
 
-matriz_probabilidades.columns = [
-    "Probabilidade_Sem_Alerta",
-    "Probabilidade_Com_Alerta"
+# Exibicao das tabelas
+print("\nFrequencias absolutas:")
+print(tab_composta_abs)
+
+print("\nProbabilidades condicionais (%):")
+print((tab_composta_prob * 100).round(2))
+
+# Identificacao do perfil com maior probabilidade
+maior_probabilidade = tab_composta_prob[1].max()
+
+perfis_maior_alerta = tab_composta_prob[
+    tab_composta_prob[1] == maior_probabilidade
 ]
 
-print("\nMATRIZ DE PROBABILIDADES CONDICIONAIS:")
-print(matriz_probabilidades.round(4).to_string())
+print("\nPerfil ou perfis com maior probabilidade:")
+print((perfis_maior_alerta * 100).round(2))
 
-perfil_maior_alerta = (
-    matriz_probabilidades["Probabilidade_Com_Alerta"].idxmax()
-)
+print(f"\nMaior probabilidade: {maior_probabilidade:.2%}")
 
-maior_probabilidade = (
-    matriz_probabilidades["Probabilidade_Com_Alerta"].max()
-)
+# REQUISITO 3.3 - Distorcao Estatistica
 
-print("\nPERFIL COM MAIOR PROBABILIDADE DE ALERTA:")
-print("Faixa horária:", perfil_maior_alerta[0])
-print("Tipo de conta:", perfil_maior_alerta[1])
-print(
-    "Probabilidade de alerta:",
-    f"{maior_probabilidade:.2%}"
-)
+print("\n===== REQUISITO 3.3 =====")
 
-#Criar tabela de resultados.
-resultado_etapa3_2 = (
-    matriz_probabilidades.reset_index()
-)
-
-print("\nRESUMO DA ETAPA 3.2:")
-print(resultado_etapa3_2.to_string(index=False))
-
-# ============================================================================
-# 3.3 - DISTORÇÃO ESTATÍSTICA: MÉDIA VERSUS MEDIANA
-# ============================================================================
-
-print("\n" + "=" * 65)
-print("ETAPA 3.3 - DISTORÇÃO ESTATÍSTICA")
-print("=" * 65)
-
-#Preparar transações com origem e destino cadastrados.
-transacoes_validas_3_3 = df_transacoes[
-    df_transacoes["id_conta_origem"].isin(contas_cadastradas)
-    & df_transacoes["id_conta_destino"].isin(contas_cadastradas)
-].copy()
-
-#Associar a região da conta de origem.
-transacoes_validas_3_3 = transacoes_validas_3_3.merge(
-    df_contas[["id_conta", "regiao"]],
-    how="inner",
-    left_on="id_conta_origem",
-    right_on="id_conta",
-    validate="many_to_one"
-)
-
-transacoes_validas_3_3["valor"] = pd.to_numeric(
-    transacoes_validas_3_3["valor"],
-    errors="coerce"
-)
-
-transacoes_validas_3_3 = transacoes_validas_3_3.dropna(
-    subset=["regiao", "valor"]
-).copy()
-
-estatisticas_regionais = (
-    transacoes_validas_3_3
-    .groupby("regiao")
+# Estatisticas agrupadas por regiao
+stats_regiao = (
+    df_validas.groupby("regiao")["valor"]
     .agg(
-        quantidade_transacoes=("valor", "count"),
-        media=("valor", "mean"),
-        mediana=("valor", "median"),
-        desvio_padrao=("valor", "std"),
-        valor_maximo=("valor", "max")
+        contagem="count",
+        media="mean",
+        mediana="median",
+        desvio_padrao="std",
+        maximo="max"
     )
 )
 
-estatisticas_regionais["distorcao_media_mediana"] = (
-    estatisticas_regionais["media"]
-    - estatisticas_regionais["mediana"]
+# Diferenca absoluta entre media e mediana
+stats_regiao["distorcao"] = (
+    stats_regiao["media"]
+    - stats_regiao["mediana"]
 ).abs()
 
-estatisticas_regionais = estatisticas_regionais.sort_values(
-    by="distorcao_media_mediana",
-    ascending=False
+# Diferenca relativa percentual
+# Conforme o exemplo da Aula 09
+stats_regiao["diferenca_relativa_pct"] = (
+    (
+        stats_regiao["media"]
+        / stats_regiao["mediana"].replace(
+            0, float("nan")
+        )
+        - 1
+    ) * 100
 )
 
-#Exibir os resultados.
-print("\nESTATÍSTICAS FINANCEIRAS POR REGIÃO:")
-print(estatisticas_regionais.round(2).to_string())
-
-#Identificar a região com maior distorção.
+# Identificacao da maior distorcao absoluta
 regiao_maior_distorcao = (
-    estatisticas_regionais["distorcao_media_mediana"].idxmax()
+    stats_regiao["distorcao"].idxmax()
 )
 
-print("\nREGIÃO COM MAIOR DISTORÇÃO:")
-print("Região:", regiao_maior_distorcao)
+# Identificacao da maior inflacao da media
+inflacao = (
+    stats_regiao["media"]
+    - stats_regiao["mediana"]
+)
+
+# Exibicao dos resultados
+print("\nEstatisticas por regiao:")
+print(stats_regiao.round(2).to_string())
 
 print(
-    "Diferença entre média e mediana: R$",
-    f"{estatisticas_regionais.loc[regiao_maior_distorcao, 'distorcao_media_mediana']:,.2f}"
+    "\nRegiao com maior distorcao absoluta:",
+    regiao_maior_distorcao
 )
+
+if inflacao.max() > 0:
+    regiao_maior_inflacao = inflacao.idxmax()
+
+    print(
+        "Regiao com maior inflacao da media:",
+        regiao_maior_inflacao
+    )
+
+    print(
+        stats_regiao.loc[
+            regiao_maior_inflacao
+        ].round(2)
+    )
+else:
+    print("Nenhuma regiao possui media acima da mediana.")

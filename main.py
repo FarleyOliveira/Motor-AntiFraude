@@ -1,5 +1,6 @@
 import pandas as pd
 import numpy as np
+from itertools import product
 
 df_contas = pd.read_csv("contas_clientes.csv")
 df_dispositivos = pd.read_csv("dispositivos_autenticados.csv")
@@ -199,11 +200,11 @@ print("Contas clandestinas que operaram:",
 
 print("\n===== REQUISITO 3.1 =====")
 
-df_validas = df_validas.copy()
+df_validas = transacoes_stritas.copy()
 
 # Criacao da coluna booleana
 df_validas["Acima_Limite"] = (
-    df_validas["valor"] > df_validas["limite_diario"]
+    df_validas["valor"] > df_validas["limite_operacional"]
 )
 
 # Definicao das quatro dimensoes
@@ -275,7 +276,7 @@ tab_composta_abs = pd.crosstab(
         df_validas["faixa_horaria"],
         df_validas["tipo_conta"]
     ],
-    df_validas["alerta_sistema"]
+    df_validas["alerta_fraude"]
 )
 
 # Matriz de probabilidade condicional
@@ -284,7 +285,7 @@ tab_composta_prob = pd.crosstab(
         df_validas["faixa_horaria"],
         df_validas["tipo_conta"]
     ],
-    df_validas["alerta_sistema"],
+    df_validas["alerta_fraude"],
     normalize="index"
 )
 

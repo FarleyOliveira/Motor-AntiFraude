@@ -1,117 +1,51 @@
-import csv
-import os
+import numpy as np
+import pandas as pd
 import networkx as nx
+import matplotlib.pyplot as plt
 
-PASTA_BASE = os.path.dirname(os.path.abspath(__file__))
-CAMINHO_TRANSACOES = os.path.join(PASTA_BASE, "transacoes_financeiras.csv")
-CAMINHO_CONTAS = os.path.join(PASTA_BASE, "contas_clientes.csv")
+# AJUSTE: df = suas transferências; contas = as 10 a 12 contas do gerador
+# colunas usadas: 'origem' e 'destino'
 
+# 4.1 Matriz de adjacência
+M = (pd.crosstab(df['origem'], df['destino'])
+       .reindex(index=contas, columns=contas, fill_value=0)
+       .gt(0).astype(int))
+A = M.to_numpy().astype(bool)
+nomes = M.index.to_numpy()
 
-def carregar_contas_extras(caminho_csv):
-    contas_extras = []
-    if os.path.exists(caminho_csv):
-        with open(caminho_csv, mode="r", encoding="utf-8-sig", newline="") as f:
-            leitor = csv.DictReader(f)
-            for linha in leitor:
-                for campo in ("id_conta", "conta_id", "conta", "id"):
-                    valor = (linha.get(campo) or "").strip()
-                    if valor:
-                        contas_extras.append(valor)
-                        break
-    return contas_extras
+# 4.2 (a) Auto-transferência: diagonal principal
+auto = nomes[np.diag(A)]
 
+# S = matriz sem a diagonal
+S = A & ~np.eye(len(A), dtype=bool)
 
-def carregar_grafo_e_matriz(caminho_transacoes, caminho_contas):
-    arestas = set()
-    conjunto_contas = set(carregar_contas_extras(caminho_contas))
+# 4.2 (b) Pares recíprocos (triu evita repetir o par)
+i, j = np.nonzero(np.triu(S & S.T))
+reciprocos = pd.DataFrame({'conta_1': nomes[i], 'conta_2': nomes[j]})
 
-    with open(caminho_transacoes, mode="r", encoding="utf-8-sig", newline="") as f:
-        leitor = csv.DictReader(f)
-        for linha in leitor:
-            origem = (linha.get("id_conta_origem") or "").strip()
-            destino = (linha.get("id_conta_destino") or "").strip()
-            if origem and destino:
-                conjunto_contas.add(origem)
-                conjunto_contas.add(destino)
-                arestas.add((origem, destino))
+# 4.2 (c) Ciclo A -> B -> C -> A
+caminho2 = (S.astype(int) @ S.astype(int)) > 0   # A chega em C em 2 passos
+fechamento_tc = bool((caminho2 & S.T).any())     # e C volta para A
 
-    contas = sorted(conjunto_contas)
-    indice = {conta: i for i, conta in enumerate(contas)}
-    n = len(contas)
+a, b, c = np.nonzero(S[:, :, None] & S[None, :, :] & S.T[:, None, :])
+unico = (a < b) & (a < c)                        # não repete o mesmo ciclo
+ciclos = pd.DataFrame({'A': nomes[a[unico]], 'B': nomes[b[unico]], 'C': nomes[c[unico]]})
 
-    matriz = [[0 for _ in range(n)] for _ in range(n)]
-    grafo = nx.DiGraph()
-    grafo.add_nodes_from(contas)
+print('Auto-transferências:', auto)
+print('Pares recíprocos:', reciprocos, sep='\n')
+print('fechamento_tc:', fechamento_tc)
+print('Ciclos:', ciclos, sep='\n')
 
-    for origem, destino in sorted(arestas):
-        i = indice[origem]
-        j = indice[destino]
-        matriz[i][j] = 1
-        grafo.add_edge(origem, destino)
+# 4.3 Grafo
+G = nx.from_pandas_adjacency(M, create_using=nx.DiGraph)
+nos = np.array(G.nodes)
+em_ciclo = np.isin(nos, ciclos.to_numpy())
+em_par = np.isin(nos, reciprocos.to_numpy())
+cores = np.select([em_ciclo & em_par, em_ciclo, em_par],
+                  ['purple', 'red', 'orange'], default='lightgray')
 
-    return contas, matriz, grafo
-
-
-def detectar_fraudes(contas, matriz, grafo):
-    n = len(contas)
-
-    # (a) Auto-transferência: M[i][i] == 1
-    auto_transferencias = [contas[i] for i in range(n) if matriz[i][i] == 1]
-
-    # (b) Lavagem cruzada direta: u -> v e v -> u (u < v para não duplicar par)
-    lavagem_cruzada = []
-    for i in range(n):
-        for j in range(i + 1, n):
-            if matriz[i][j] == 1 and matriz[j][i] == 1:
-                lavagem_cruzada.append((contas[i], contas[j]))
-
-    # (c) Ciclos de triangulação rápidos: A -> B -> C -> A (com A sendo o menor ID para evitar triângulos repetidos)
-    triangulacoes = []
-    for a in contas:
-        for b in grafo.successors(a):
-            if b <= a:
-                continue
-            for c in grafo.successors(b):
-                if c <= a or c == b:
-                    continue
-                if grafo.has_edge(c, a):
-                    triangulacoes.append([a, b, c, a])
-
-    return auto_transferencias, lavagem_cruzada, triangulacoes
-
-
-def exibir_matriz(contas, matriz):
-    print("=== MATRIZ DE ADJACÊNCIA M ===")
-    if len(contas) <= 25:
-        cabecalho = "       " + " ".join(f"{c:>7}" for c in contas)
-        print(cabecalho)
-        for i, conta in enumerate(contas):
-            linha_str = " ".join(f"{matriz[i][j]:>7}" for j in range(len(contas)))
-            print(f"{conta:>7} {linha_str}")
-    else:
-        print(f"Total de contas: {len(contas)} (exibindo amostra 15x15)")
-        resumo = contas[:15]
-        print("       " + " ".join(f"{c:>7}" for c in resumo))
-        for i in range(15):
-            linha_str = " ".join(f"{matriz[i][j]:>7}" for j in range(15))
-            print(f"{contas[i]:>7} {linha_str}")
-
-
-def main():
-    contas, matriz, grafo = carregar_grafo_e_matriz(CAMINHO_TRANSACOES, CAMINHO_CONTAS)
-    auto_tx, lavagem, triangulos = detectar_fraudes(contas, matriz, grafo)
-
-    exibir_matriz(contas, matriz)
-
-    print("\n=== DIAGNÓSTICO DE FRAUDES ===")
-    print(f"(a) Auto-transferência ({len(auto_tx)}): {auto_tx}")
-    print(f"(b) Lavagem cruzada direta ({len(lavagem)}): {lavagem}")
-    print(f"(c) Ciclos de triangulação ({len(triangulos)}): {triangulos}")
-
-    print("\n=== RESUMO DO GRAFO ===")
-    print(f"Total de contas (nós): {grafo.number_of_nodes()}")
-    print(f"Total de conexões únicas (arestas): {grafo.number_of_edges()}")
-
-
-if __name__ == "__main__":
-    main()
+nx.draw_networkx(G, nx.circular_layout(G), node_color=cores.tolist(),
+                 node_size=900, arrowsize=18, connectionstyle='arc3,rad=0.1')
+plt.title('Vermelho: ciclo | Laranja: par recíproco | Roxo: ambos')
+plt.axis('off')
+plt.show()
